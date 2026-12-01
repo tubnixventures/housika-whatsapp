@@ -10,9 +10,9 @@ This service is **send-only**. Inbound webhooks, delivery reports, and the admin
 
 ## API
 
-All `/v1/*` routes need both `Authorization: Bearer <token from src/config.ts>` and `Origin: https://housika.co.ke` (subdomains allowed, `Referer` accepted as fallback). `GET /health` and `GET /` are public (Cloud Run health checks).
+All `/v1/*` routes require `Origin: https://housika.co.ke` (subdomains allowed, `Referer` accepted as fallback). There is currently no Bearer-token check — any caller asserting a housika.co.ke origin is accepted, so treat this as casual access control, not strong authentication. `GET /health` and `GET /` are public (Cloud Run health checks).
 
-> **Testing:** `publicTestingMode` in `src/config.ts` is currently `true`, so auth and the domain guard are bypassed and every request is accepted. Set it to `false` and redeploy before production use.
+> Dormant Bearer auth lives in `src/auth.ts` + `SERVICE_API_KEYS` in `src/config.ts` and can be re-enabled by adding `serviceAuth` back to the routes in `src/app.ts`.
 
 | Method & path | Purpose |
 |---|---|
@@ -44,7 +44,6 @@ Error codes and their HTTP status:
 | Code | Status | Meaning |
 |---|---|---|
 | `VALIDATION_ERROR` | 400 | Bad JSON or schema violation |
-| `UNAUTHORIZED` | 401 | Missing/wrong Bearer token |
 | `FORBIDDEN_ORIGIN` | 403 | Missing/off-domain `Origin` (must be housika.co.ke) |
 | `WHATSAPP_WINDOW_EXPIRED` | 409 | Session text outside the 24h window |
 | `INVALID_RECIPIENT` | 422 | Unparseable `to` |
@@ -86,25 +85,26 @@ Notes:
 
 - Create the secret first: `echo -n "<key>" | gcloud secrets create infobip-api-key --data-file=-`.
 - `--allow-unauthenticated` is correct here: authentication is the hardcoded Bearer token in `src/config.ts`, because Cloudflare Workers can't mint GCP identity tokens.
-- Verify after deploy: `curl https://<url>/health` → `{"ok":true}`, then an authenticated `GET /v1/diagnostics` (with the `Origin` header) to confirm `configured: true` before pointing the workers at it:
+- Verify after deploy: `curl https://<url>/health` → `{"ok":true}`, then `GET /v1/diagnostics` (with the `Origin` header) to confirm `configured: true` before pointing the workers at it:
   ```bash
-  curl -H "Authorization: Bearer <token>" -H "Origin: https://housika.co.ke" https://<url>/v1/diagnostics
+  curl -H "Origin: https://housika.co.ke" https://<url>/v1/diagnostics
   ```
 - If the Infobip key keeps an **IP allowlist**, Cloud Run's default egress IPs rotate. Either remove the allowlist in the Infobip portal, or attach a Serverless VPC connector with Cloud NAT for a static IP and allowlist that.
 
 ## Integrating the workers (later)
 
-`clients/worker-client.ts` is a zero-dependency `fetch` client to copy into each repo (full mapping notes are in its header comment). Each worker then needs two new vars:
+`clients/worker-client.ts` is a zero-dependency `fetch` client to copy into each repo (full mapping notes are in its header comment). Each worker then needs one new var:
 
 ```bash
 WHATSAPP_SERVICE_URL=https://housika-whatsapp-....run.app
-WHATSAPP_SERVICE_KEY=<the Bearer token from src/config.ts>
 ```
+
+(The client also sends a Bearer token and the housika.co.ke `Origin`; the token is currently ignored by the service but keep passing it so re-enabling auth later needs no worker changes.)
 
 and its local senders swap to the matching `*ViaService` call. Keep the `INFOBIP_*` vars in the workers for now — the webhooks/inbox still use them.
 
-## Rotating the service key
+## Re-enabling Bearer auth (optional)
 
-1. Add the new key next to the old one in `SERVICE_API_KEYS` in `src/config.ts` and redeploy.
-2. Update `WHATSAPP_SERVICE_KEY` in both workers to the new key.
-3. Remove the old key from `src/config.ts` and redeploy.
+1. Add `serviceAuth` back to the `/v1` routes in `src/app.ts` alongside `domainGuard`.
+2. Give both workers the token from `SERVICE_API_KEYS` in `src/config.ts` as `WHATSAPP_SERVICE_KEY` (the [worker client](clients/worker-client.ts) already sends it).
+3. To rotate later: add the new key next to the old one, redeploy, move the workers over, then remove the old key and redeploy.

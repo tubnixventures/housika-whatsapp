@@ -26,11 +26,10 @@ export const ALLOWED_CALLER_DOMAINS: string[] = ["housika.co.ke"];
 export const CALLER_ORIGIN = "https://housika.co.ke";
 
 /**
- * PUBLIC TESTING MODE: when true, the Bearer-token check and the
- * housika.co.ke domain guard are bypassed and every request is accepted.
- * Set this to false before production use.
+ * PUBLIC TESTING MODE: when true, the housika.co.ke domain guard is
+ * bypassed and every request is accepted. Keep false unless debugging.
  */
-let publicTestingMode = true;
+let publicTestingMode = false;
 
 export function isPublicTestingMode(): boolean {
   return publicTestingMode;
@@ -42,9 +41,9 @@ export function setPublicTestingMode(value: boolean): void {
 }
 
 /**
- * Bearer tokens accepted from housika-app and housika-admin.
- * Add a second entry during rotation, redeploy, move the workers over,
- * then remove the old entry and redeploy again.
+ * DORMANT: Bearer auth is currently unwired (domain-only mode). These tokens
+ * are kept so auth can be re-enabled later by adding `serviceAuth` back to
+ * the routes in src/app.ts.
  */
 const SERVICE_API_KEYS: string[] = [
   "c282d4154a3d261fab2658f9584e8a53e12c34c236dd7e09ac9153052721ba8c",

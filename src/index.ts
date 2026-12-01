@@ -10,8 +10,10 @@ getServiceApiKeys(); // Fail fast: an authed service without keys is useless.
 
 if (isPublicTestingMode()) {
   console.warn(
-    "[housika-whatsapp] PUBLIC TESTING MODE: Bearer auth and domain guard are DISABLED. Set publicTestingMode to false in src/config.ts before production use."
+    "[housika-whatsapp] PUBLIC TESTING MODE: domain guard is DISABLED, every request is accepted. Set publicTestingMode to false in src/config.ts."
   );
+} else {
+  console.log("[housika-whatsapp] domain-only mode: /v1/* requires a housika.co.ke origin (Bearer auth unwired).");
 }
 
 serve({ fetch: createApp().fetch, port }, (info) => {

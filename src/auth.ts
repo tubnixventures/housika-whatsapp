@@ -1,5 +1,5 @@
-// Bearer-token auth for worker-to-service calls. Tokens are hardcoded in
-// src/config.ts and are compared in constant time.
+// DORMANT: Bearer-token auth for worker-to-service calls, currently unwired
+// from the routes (domain-only mode). Kept so it can be re-enabled later.
 
 import { timingSafeEqual } from "node:crypto";
 import type { Context, Next } from "hono";

@@ -7,6 +7,7 @@
  *   node test.ts text      templateless text send (needs an open 24h window:
  *                          from 254745910909 WhatsApp "hi" to 254141380666 first)
  *   node test.ts approved  booking-approved template send
+ *   node test.ts request   landlord booking-request with approve/reject buttons
  *
  * Sends the Bearer token + Origin on every call, so it works whether or
  * not publicTestingMode is on in the deployed revision.
@@ -57,6 +58,14 @@ if (kind === "text") {
     propertyName: "Test Property",
     unitNumber: "T1",
     landlordContact: "0712345678",
+  });
+} else if (kind === "request") {
+  await call("POST", "/v1/whatsapp/booking-request", {
+    to: TO,
+    landlordName: "Test Landlord",
+    propertyName: "Test Property",
+    unitNumber: "T1",
+    bookingRef: "test-ref-001",
   });
 } else {
   await call("POST", "/v1/whatsapp/otp", { to: TO, otp: "123456" });
