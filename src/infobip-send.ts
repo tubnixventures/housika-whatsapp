@@ -221,8 +221,9 @@ export async function sendTemplate(input: TemplateSendInput): Promise<SendResult
         callbackData: input.callbackData,
       });
     } else if (templateName === "otptemplate") {
-      // otptemplate is registered with a copy-code button; if the account
-      // ever rejects the button payload, retry as a plain body-only send.
+      // otptemplate is registered with a copy-code button (code sent as a URL
+      // button parameter); if the account ever rejects the button payload
+      // with a sync 400, retry as a plain body-only send.
       result = await postTemplateRequest(config, {
         to: recipient,
         messageId,

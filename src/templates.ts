@@ -15,13 +15,16 @@ export const TEMPLATE_NAMES = {
 
 /** OTP via `otptemplate` (Authentication category, copy-code button). */
 export async function sendOtp(input: { to: string; otp: string }): Promise<SendResult> {
-  // Lead with COPY_CODE; on any 400 fall back to a body-only send, matching
-  // the housika-app worker. Returns the first error if both attempts fail.
+  // Authentication templates carry the code as a URL button parameter (Meta
+  // convention per the Infobip auth-template guide); a COPY_CODE parameter is
+  // accepted with 200 but later fails delivery with 7008 "Failed to match
+  // template parameters". On any sync 400, fall back to a body-only send.
+  // Returns the first error if both attempts fail.
   const first = await sendTemplate({
     to: input.to,
     templateName: TEMPLATE_NAMES.otp,
     placeholders: [input.otp],
-    buttons: [{ type: "COPY_CODE", parameter: input.otp }],
+    buttons: [{ type: "URL", parameter: input.otp }],
   });
   if (first.ok) return first;
   if (!first.ok && first.httpStatus === 400 && first.code === "INFOBIP_ERROR") {
