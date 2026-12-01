@@ -23,6 +23,18 @@ describe("templateRequestSchema", () => {
     assert.equal(parsed.success, true);
   });
 
+  it("accepts all documented button types", () => {
+    for (const type of ["URL", "QUICK_REPLY", "COPY_CODE", "PHONE_NUMBER"]) {
+      const parsed = templateRequestSchema.safeParse({
+        to: "0712345678",
+        templateName: "x",
+        placeholders: [],
+        buttons: [{ type, parameter: "p" }],
+      });
+      assert.equal(parsed.success, true);
+    }
+  });
+
   it("defaults placeholders and rejects unknown keys and bad buttons", () => {
     const minimal = templateRequestSchema.safeParse({ to: "0712345678", templateName: "x" });
     assert.equal(minimal.success, true);

@@ -1,12 +1,13 @@
 // Hono app: send-only WhatsApp gateway for housika-app and housika-admin.
 //
 // Public:  GET /health, GET /
-// Authed:  GET /v1/diagnostics, POST /v1/whatsapp/*
+// Guarded: GET /v1/diagnostics, POST /v1/whatsapp/* (Bearer token + housika.co.ke origin)
 
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { ZodError } from "zod";
 import { serviceAuth } from "./auth.js";
+import { domainGuard } from "./domain.js";
 import { getInfobipDiagnostics } from "./infobip-config.js";
 import type { SendErrorCode, SendFailure, SendResult } from "./infobip-client.js";
 import { sendTemplate, sendText } from "./infobip-send.js";
@@ -159,13 +160,13 @@ export function createApp(): Hono {
 
   app.get("/health", (c) => c.json({ ok: true }));
 
-  app.get("/v1/diagnostics", serviceAuth, (c) => {
+  app.get("/v1/diagnostics", serviceAuth, domainGuard, (c) => {
     const diagnostics = getInfobipDiagnostics();
     return c.json({ success: true, diagnostics }, diagnostics.configured ? 200 : 503);
   });
 
   for (const route of SEND_ROUTES) {
-    app.post(route.path, serviceAuth, async (c) => {
+    app.post(route.path, serviceAuth, domainGuard, async (c) => {
       const body: unknown = await c.req.json().catch(() => undefined);
       if (body === undefined) {
         return sendResponse(c, route.event, {

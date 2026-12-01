@@ -21,7 +21,7 @@ import {
 } from "./infobip-client.js";
 import { resolveWhatsAppRecipient } from "./phone.js";
 
-export type TemplateButtonType = "URL" | "QUICK_REPLY" | "COPY_CODE";
+export type TemplateButtonType = "URL" | "QUICK_REPLY" | "COPY_CODE" | "PHONE_NUMBER";
 
 export interface TemplateButton {
   type: TemplateButtonType;
@@ -161,7 +161,8 @@ export async function sendTemplate(input: TemplateSendInput): Promise<SendResult
   }
   if (
     input.buttons?.some(
-      (button) => !button?.parameter || !["URL", "QUICK_REPLY", "COPY_CODE"].includes(button.type)
+      (button) =>
+        !button?.parameter || !["URL", "QUICK_REPLY", "COPY_CODE", "PHONE_NUMBER"].includes(button.type)
     )
   ) {
     return invalidInput("Invalid WhatsApp template buttons");

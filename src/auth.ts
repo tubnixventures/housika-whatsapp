@@ -3,7 +3,7 @@
 
 import { timingSafeEqual } from "node:crypto";
 import type { Context, Next } from "hono";
-import { getServiceApiKeys } from "./config.js";
+import { getServiceApiKeys, isPublicTestingMode } from "./config.js";
 
 function matchesAnyKey(provided: string, keys: string[]): boolean {
   const providedBuf = Buffer.from(provided, "utf8");
@@ -17,6 +17,10 @@ function matchesAnyKey(provided: string, keys: string[]): boolean {
 }
 
 export async function serviceAuth(c: Context, next: Next): Promise<Response | void> {
+  if (isPublicTestingMode()) {
+    await next();
+    return;
+  }
   const header = c.req.header("Authorization") ?? "";
   const [scheme, token] = header.split(" ");
   if (scheme?.toLowerCase() !== "bearer" || !token) {

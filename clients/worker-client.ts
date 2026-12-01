@@ -27,6 +27,11 @@ export interface WhatsAppServiceConfig {
   apiKey: string;
   /** Per-request timeout in ms. Defaults to 20000. */
   timeoutMs?: number;
+  /**
+   * Origin asserted on every call. The service only accepts housika.co.ke
+   * (and subdomains). Defaults to https://housika.co.ke.
+   */
+  origin?: string;
   /** Override for tests. Defaults to global fetch. */
   fetchImpl?: typeof fetch;
 }
@@ -39,6 +44,7 @@ export type WhatsAppServiceCode =
   | "WHATSAPP_WINDOW_EXPIRED"
   | "INFOBIP_ERROR"
   | "UNAUTHORIZED"
+  | "FORBIDDEN_ORIGIN"
   | "SERVICE_UNREACHABLE";
 
 export interface WhatsAppServiceSuccess {
@@ -60,7 +66,7 @@ export interface WhatsAppServiceFailure {
 export type WhatsAppServiceResult = WhatsAppServiceSuccess | WhatsAppServiceFailure;
 
 export interface TemplateButton {
-  type: "URL" | "QUICK_REPLY" | "COPY_CODE";
+  type: "URL" | "QUICK_REPLY" | "COPY_CODE" | "PHONE_NUMBER";
   parameter: string;
 }
 
@@ -86,6 +92,7 @@ async function post(
         Authorization: `Bearer ${config.apiKey}`,
         "Content-Type": "application/json",
         Accept: "application/json",
+        Origin: config.origin ?? "https://housika.co.ke",
       },
       body: JSON.stringify(body),
       ...(typeof AbortSignal !== "undefined" && "timeout" in AbortSignal

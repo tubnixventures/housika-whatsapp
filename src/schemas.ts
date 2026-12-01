@@ -9,7 +9,7 @@ const refField = (label: string, max = 100) => z.string().trim().min(1, `${label
 
 const buttonSchema = z
   .object({
-    type: z.enum(["URL", "QUICK_REPLY", "COPY_CODE"]),
+    type: z.enum(["URL", "QUICK_REPLY", "COPY_CODE", "PHONE_NUMBER"]),
     parameter: z.string().trim().min(1).max(2048),
   })
   .strict();

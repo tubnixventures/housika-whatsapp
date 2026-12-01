@@ -10,7 +10,9 @@ This service is **send-only**. Inbound webhooks, delivery reports, and the admin
 
 ## API
 
-All `/v1/*` routes need `Authorization: Bearer <one of SERVICE_API_KEYS>`. `GET /health` and `GET /` are public (Cloud Run health checks).
+All `/v1/*` routes need both `Authorization: Bearer <token from src/config.ts>` and `Origin: https://housika.co.ke` (subdomains allowed, `Referer` accepted as fallback). `GET /health` and `GET /` are public (Cloud Run health checks).
+
+> **Testing:** `publicTestingMode` in `src/config.ts` is currently `true`, so auth and the domain guard are bypassed and every request is accepted. Set it to `false` and redeploy before production use.
 
 | Method & path | Purpose |
 |---|---|
@@ -43,6 +45,7 @@ Error codes and their HTTP status:
 |---|---|---|
 | `VALIDATION_ERROR` | 400 | Bad JSON or schema violation |
 | `UNAUTHORIZED` | 401 | Missing/wrong Bearer token |
+| `FORBIDDEN_ORIGIN` | 403 | Missing/off-domain `Origin` (must be housika.co.ke) |
 | `WHATSAPP_WINDOW_EXPIRED` | 409 | Session text outside the 24h window |
 | `INVALID_RECIPIENT` | 422 | Unparseable `to` |
 | `INFOBIP_ERROR` | 502 | Infobip rejected/failed the send, or is unreachable |
@@ -83,7 +86,10 @@ Notes:
 
 - Create the secret first: `echo -n "<key>" | gcloud secrets create infobip-api-key --data-file=-`.
 - `--allow-unauthenticated` is correct here: authentication is the hardcoded Bearer token in `src/config.ts`, because Cloudflare Workers can't mint GCP identity tokens.
-- Verify after deploy: `curl https://<url>/health` → `{"ok":true}`, then an authenticated `GET /v1/diagnostics` to confirm `configured: true` before pointing the workers at it.
+- Verify after deploy: `curl https://<url>/health` → `{"ok":true}`, then an authenticated `GET /v1/diagnostics` (with the `Origin` header) to confirm `configured: true` before pointing the workers at it:
+  ```bash
+  curl -H "Authorization: Bearer <token>" -H "Origin: https://housika.co.ke" https://<url>/v1/diagnostics
+  ```
 - If the Infobip key keeps an **IP allowlist**, Cloud Run's default egress IPs rotate. Either remove the allowlist in the Infobip portal, or attach a Serverless VPC connector with Cloud NAT for a static IP and allowlist that.
 
 ## Integrating the workers (later)

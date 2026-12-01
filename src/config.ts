@@ -17,6 +17,31 @@ export const INFOBIP_WHATSAPP_SENDER = "254141380666";
 export const INFOBIP_WHATSAPP_LANGUAGE = "en_GB";
 
 /**
+ * Only these domains (plus their subdomains) may call the /v1 API.
+ * Enforced on the `Origin`/`Referer` header by src/domain.ts.
+ */
+export const ALLOWED_CALLER_DOMAINS: string[] = ["housika.co.ke"];
+
+/** Origin the workers assert on every service call. */
+export const CALLER_ORIGIN = "https://housika.co.ke";
+
+/**
+ * PUBLIC TESTING MODE: when true, the Bearer-token check and the
+ * housika.co.ke domain guard are bypassed and every request is accepted.
+ * Set this to false before production use.
+ */
+let publicTestingMode = true;
+
+export function isPublicTestingMode(): boolean {
+  return publicTestingMode;
+}
+
+/** Testing hook only: lets the suite verify both guarded and open behavior. */
+export function setPublicTestingMode(value: boolean): void {
+  publicTestingMode = value;
+}
+
+/**
  * Bearer tokens accepted from housika-app and housika-admin.
  * Add a second entry during rotation, redeploy, move the workers over,
  * then remove the old entry and redeploy again.
