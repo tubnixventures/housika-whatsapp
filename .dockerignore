@@ -1,0 +1,15 @@
+node_modules
+dist
+.tmp
+.npm-cache
+.git
+.gitignore
+Dockerfile
+.dockerignore
+.env
+.env.*
+!.env.example
+README.md
+clients
+*.log
+npm-debug.log*
