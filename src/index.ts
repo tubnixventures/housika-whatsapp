@@ -1,19 +1,17 @@
-// Cloud Run entrypoint: validates service auth config, then serves.
+// Cloud Run entrypoint.
 
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.js";
-import { getServiceApiKeys, isPublicTestingMode } from "./config.js";
+import { isPublicTestingMode } from "./config.js";
 import { getPort } from "./env.js";
 
 const port = getPort();
-getServiceApiKeys(); // Fail fast if the protected media proxy has no service token.
-
 if (isPublicTestingMode()) {
   console.warn(
     "[housika-whatsapp] PUBLIC TESTING MODE: domain guard is DISABLED, every request is accepted. Set publicTestingMode to false in src/config.ts."
   );
 } else {
-  console.log("[housika-whatsapp] domain-only mode: /v1/* requires a housika.co.ke origin (Bearer auth unwired).");
+  console.log("[housika-whatsapp] domain-only mode: /v1/* requires a housika.co.ke origin.");
 }
 
 serve({ fetch: createApp().fetch, port }, (info) => {

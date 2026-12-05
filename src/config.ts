@@ -38,17 +38,6 @@ export function setPublicTestingMode(value: boolean): void {
   publicTestingMode = value;
 }
 
-/**
- * The media-proxy route requires this token in addition to the domain guard.
- */
-export function getServiceApiKeys(): string[] {
-  const key = cleanEnvValue(process.env.WHATSAPP_SERVICE_API_KEY);
-  if (key.length < 32) {
-    throw new Error("WHATSAPP_SERVICE_API_KEY must contain at least 32 characters.");
-  }
-  return [key];
-}
-
 /** Infobip provider credential, configured as a Cloud Run secret. */
 export function getInfobipApiKey(): string {
   return cleanEnvValue(process.env.INFOBIP_API_KEY);

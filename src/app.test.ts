@@ -1,25 +1,22 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { createApp } from "./app.js";
-import { getServiceApiKeys, setPublicTestingMode } from "./config.js";
+import { setPublicTestingMode } from "./config.js";
 import { isAllowedCallerOrigin } from "./domain.js";
 
 // Keep Infobip unconfigured so guard-pass cases stop at INFOBIP_CONFIG
 // without touching the network. node --test isolates files per process.
 delete process.env.INFOBIP_API_KEY;
-process.env.WHATSAPP_SERVICE_API_KEY = "test-whatsapp-service-token-for-media";
 // Guard tests below verify PRODUCTION behavior, so testing mode starts off.
 setPublicTestingMode(false);
 
-const KEY = getServiceApiKeys()[0] as string;
 const app = createApp();
 
-const postOtp = (init: { token?: string; origin?: string; referer?: string }) =>
+const postOtp = (init: { origin?: string; referer?: string }) =>
   app.request("/v1/whatsapp/otp", {
     method: "POST",
     headers: {
       "content-type": "application/json",
-      ...(init.token ? { authorization: `Bearer ${init.token}` } : {}),
       ...(init.origin ? { origin: init.origin } : {}),
       ...(init.referer ? { referer: init.referer } : {}),
     },
@@ -35,21 +32,21 @@ describe("public routes", () => {
 
 describe("domain guard", () => {
   it("rejects calls without an origin", async () => {
-    const res = await postOtp({ token: KEY });
+    const res = await postOtp({});
     assert.equal(res.status, 403);
     assert.equal(((await res.json()) as { code: string }).code, "FORBIDDEN_ORIGIN");
   });
 
   it("rejects off-domain origins", async () => {
     for (const origin of ["https://evil.com", "https://housika.co.ke.evil.com", "https://housika-co.ke"]) {
-      const res = await postOtp({ token: KEY, origin });
+      const res = await postOtp({ origin });
       assert.equal(res.status, 403);
     }
   });
 
   it("accepts housika.co.ke and subdomains", async () => {
     for (const origin of ["https://housika.co.ke", "https://admin.housika.co.ke", "https://housika.co.ke/"]) {
-      const res = await postOtp({ token: KEY, origin });
+      const res = await postOtp({ origin });
       // 503 INFOBIP_CONFIG proves the guard passed and the handler ran.
       assert.equal(res.status, 503);
       assert.equal(((await res.json()) as { code: string }).code, "INFOBIP_CONFIG");
@@ -57,38 +54,36 @@ describe("domain guard", () => {
   });
 
   it("falls back to Referer when Origin is absent", async () => {
-    const res = await postOtp({ token: KEY, referer: "https://admin.housika.co.ke/whatsapp" });
+    const res = await postOtp({ referer: "https://admin.housika.co.ke/whatsapp" });
     assert.equal(res.status, 503);
   });
 
-  it("does not require the service token for guarded send routes", async () => {
-    const res = await postOtp({ token: "wrong-key-0123456789", origin: "https://housika.co.ke" });
+  it("allows Housika-origin requests without a service token", async () => {
+    const res = await postOtp({ origin: "https://housika.co.ke" });
     assert.equal(res.status, 503);
   });
 });
 
-describe("protected media proxy", () => {
+describe("media proxy", () => {
   const mediaUrl = "https://m9xx4w.api.infobip.com/whatsapp/1/media/test-id";
-  const postMedia = (input: { token?: string; origin?: string; url?: string }) =>
+  const postMedia = (input: { origin?: string; url?: string }) =>
     app.request("/v1/whatsapp/media", {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        ...(input.token ? { authorization: `Bearer ${input.token}` } : {}),
         ...(input.origin ? { origin: input.origin } : {}),
       },
       body: JSON.stringify({ url: input.url ?? mediaUrl }),
     });
 
-  it("requires the shared service token", async () => {
-    const missing = await postMedia({ origin: "https://admin.housika.co.ke" });
-    assert.equal(missing.status, 401);
-    const invalid = await postMedia({ origin: "https://admin.housika.co.ke", token: "wrong-token" });
-    assert.equal(invalid.status, 401);
+  it("allows media proxy requests without service-token authentication", async () => {
+    const res = await postMedia({ origin: "https://admin.housika.co.ke" });
+    assert.equal(res.status, 503);
+    assert.equal(((await res.json()) as { code: string }).code, "INFOBIP_CONFIG");
   });
 
   it("requires the approved Housika origin", async () => {
-    const res = await postMedia({ origin: "https://evil.example", token: KEY });
+    const res = await postMedia({ origin: "https://evil.example" });
     assert.equal(res.status, 403);
   });
 
@@ -98,7 +93,6 @@ describe("protected media proxy", () => {
     try {
       const res = await postMedia({
         origin: "https://admin.housika.co.ke",
-        token: KEY,
         url: "https://evil.example/whatsapp/media/test-id",
       });
       assert.equal(res.status, 400);
@@ -122,7 +116,7 @@ describe("protected media proxy", () => {
       });
     };
     try {
-      const res = await postMedia({ origin: "https://admin.housika.co.ke", token: KEY });
+      const res = await postMedia({ origin: "https://admin.housika.co.ke" });
       assert.equal(res.status, 200);
       assert.equal(requestedUrl, mediaUrl);
       assert.equal(authorization, "App test-infobip-api-key");
@@ -147,7 +141,7 @@ describe("protected media proxy", () => {
         },
       });
     try {
-      const res = await postMedia({ origin: "https://admin.housika.co.ke", token: KEY });
+      const res = await postMedia({ origin: "https://admin.housika.co.ke" });
       assert.equal(res.status, 413);
       assert.equal(((await res.json()) as { code: string }).code, "MEDIA_DOWNLOAD_FAILED");
     } finally {

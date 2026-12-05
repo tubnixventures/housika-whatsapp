@@ -1,12 +1,11 @@
 // Hono app: WhatsApp gateway for housika-app and housika-admin.
 //
 // Public: GET /health, GET /. Send routes require the Housika origin;
-// the media proxy additionally requires the Admin-to-service token.
+// the media proxy uses the same origin guard.
 
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { ZodError } from "zod";
-import { serviceAuth } from "./auth.js";
 import { domainGuard } from "./domain.js";
 import { getInfobipConfiguration, getInfobipDiagnostics } from "./infobip-config.js";
 import { getInfobipMedia, type SendErrorCode, type SendFailure, type SendResult } from "./infobip-client.js";
@@ -167,7 +166,7 @@ export function createApp(): Hono {
     return c.json({ success: true, diagnostics }, diagnostics.configured ? 200 : 503);
   });
 
-  app.post("/v1/whatsapp/media", domainGuard, serviceAuth, async (c) => {
+  app.post("/v1/whatsapp/media", domainGuard, async (c) => {
     const body: unknown = await c.req.json().catch(() => undefined);
     const parsed = mediaRequestSchema.safeParse(body);
     if (!parsed.success) {
