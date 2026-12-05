@@ -6,7 +6,7 @@ import { getServiceApiKeys, isPublicTestingMode } from "./config.js";
 import { getPort } from "./env.js";
 
 const port = getPort();
-getServiceApiKeys(); // Fail fast: an authed service without keys is useless.
+getServiceApiKeys(); // Fail fast if the protected media proxy has no service token.
 
 if (isPublicTestingMode()) {
   console.warn(

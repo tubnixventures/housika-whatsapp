@@ -34,6 +34,10 @@ export interface SendFailure {
 
 export type SendResult = SendSuccess | SendFailure;
 
+export type MediaDownloadResult =
+  | { ok: true; bytes: Uint8Array; contentType: string }
+  | { ok: false; error: string; httpStatus: 404 | 413 | 502 };
+
 // Infobip status groupIds:
 // 0 = ACCEPTED, 1 = PENDING, 2 = UNDELIVERABLE, 3 = DELIVERED, 4 = EXPIRED, 5 = REJECTED
 const FAILURE_GROUP_IDS = new Set([2, 4, 5]);
@@ -308,4 +312,64 @@ export async function postInfobipJson(
     windowExpired: false,
     authError: false,
   };
+}
+
+const MAX_MEDIA_BYTES = 25 * 1024 * 1024;
+
+export async function getInfobipMedia(
+  config: Pick<PostConfig, "apiKey">,
+  url: URL
+): Promise<MediaDownloadResult> {
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      headers: { Authorization: `App ${config.apiKey}`, Accept: "*/*" },
+      redirect: "error",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch {
+    return { ok: false, error: "Could not reach WhatsApp media provider", httpStatus: 502 };
+  }
+
+  if (response.status === 404) {
+    return { ok: false, error: "Media has expired", httpStatus: 404 };
+  }
+  if (!response.ok || !response.body) {
+    return { ok: false, error: "Could not download WhatsApp media", httpStatus: 502 };
+  }
+
+  const contentLength = Number(response.headers.get("content-length"));
+  if (Number.isFinite(contentLength) && contentLength > MAX_MEDIA_BYTES) {
+    await response.body.cancel();
+    return { ok: false, error: "Media exceeds the 25 MB download limit", httpStatus: 413 };
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_MEDIA_BYTES) {
+        await reader.cancel();
+        return { ok: false, error: "Media exceeds the 25 MB download limit", httpStatus: 413 };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    await reader.cancel().catch(() => undefined);
+    return { ok: false, error: "Could not download WhatsApp media", httpStatus: 502 };
+  }
+
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  const rawType = response.headers.get("content-type") || "application/octet-stream";
+  const contentType = /^[\w.+-]+\/[\w.+-]+$/.test(rawType) ? rawType : "application/octet-stream";
+  return { ok: true, bytes, contentType };
 }

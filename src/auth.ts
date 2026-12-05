@@ -1,5 +1,4 @@
-// DORMANT: Bearer-token auth for worker-to-service calls, currently unwired
-// from the routes (domain-only mode). Kept so it can be re-enabled later.
+// Bearer-token auth for protected worker-to-service operations.
 
 import { timingSafeEqual } from "node:crypto";
 import type { Context, Next } from "hono";

@@ -1,23 +1,21 @@
 # housika-whatsapp
 
-Send-only Infobip WhatsApp gateway on Cloud Run, consumed by `housika-app` and `housika-admin`.
+WhatsApp gateway on Cloud Run, consumed by `housika-app`, `housika-admin`, and `housika-scheduler`.
 
 ## Why this exists
 
 The Cloudflare Workers call Infobip directly today, and those calls fail in production with `401 Invalid login details` even though the same key works locally. The known causes are all Cloudflare-egress shaped: a stale `INFOBIP_BASE_URL` secret overriding wrangler vars, or — more likely — an IP allowlist on the Infobip API key that blocks Cloudflare's rotating egress IPs. Moving sends to Cloud Run gives the traffic a stable GCP egress path (and the option of a static IP via VPC connector + Cloud NAT if the allowlist must stay).
 
-This service is **send-only**. Inbound webhooks, delivery reports, and the admin inbox stay in the workers untouched.
+This service centralizes provider credentials for outbound messages and authenticated inbound media downloads. Workers send messages through this API; Admin attachment downloads are proxied here so provider credentials never need to be held by the workers.
 
 ## API
 
-All `/v1/*` routes require `Origin: https://housika.co.ke` (subdomains allowed, `Referer` accepted as fallback). There is currently no Bearer-token check — any caller asserting a housika.co.ke origin is accepted, so treat this as casual access control, not strong authentication. `GET /health` and `GET /` are public (Cloud Run health checks).
-
-> Dormant Bearer auth lives in `src/auth.ts` + `SERVICE_API_KEYS` in `src/config.ts` and can be re-enabled by adding `serviceAuth` back to the routes in `src/app.ts`.
-
+Every `/v1/*` request must assert the Housika origin. Outbound send routes retain the existing origin guard. The inbound media proxy also requires a `Bearer` token matching the Cloud Run secret `WHATSAPP_SERVICE_API_KEY`; that token is only used by the Admin Worker. Media URLs are restricted to the configured Infobip host and `/whatsapp/` path, redirects are rejected, and downloads are capped at 25 MB. `GET /health` and `GET /` are public for Cloud Run health checks.
 | Method & path | Purpose |
 |---|---|
 | `GET /health` | Liveness probe |
 | `GET /v1/diagnostics` | Masked Infobip config + hints (200 configured, 503 not) |
+| `POST /v1/whatsapp/media` | Authenticated proxy for inbound media downloads |
 | `POST /v1/whatsapp/template` | Generic template send |
 | `POST /v1/whatsapp/text` | Session text (24h customer-service window only) |
 | `POST /v1/whatsapp/otp` | OTP via `otptemplate` (copy-code button, body-only fallback) |
@@ -55,56 +53,30 @@ Behavior ported from the workers, so message content is unchanged: KE phone norm
 
 ## Environment
 
-Only one variable. Everything else (base URL, sender, language, service Bearer tokens) is hardcoded in `src/config.ts`.
-
 | Variable | Required | Notes |
 |---|---|---|
-| `INFOBIP_API_KEY` | yes | Raw key, set as a Cloud Run secret (`App`/`Bearer` prefixes and quotes are tolerated) |
-| `PORT` | no | Injected by Cloud Run (default `8080`) |
+| `INFOBIP_API_KEY` | yes | Provider credential; set only as a Cloud Run secret. |
+| `WHATSAPP_SERVICE_API_KEY` | yes | Random 32+ character worker-to-service token; set as a Cloud Run secret and as the matching Admin Wrangler secret. |
+| `PORT` | no | Injected by Cloud Run (default `8080`). |
 
 ## Local development
 
-```bash
-npm install
-INFOBIP_API_KEY=<key> npm run dev   # or export it; tests need no env
-npm test                             # unit tests (tsx --test)
-```
+Install dependencies, then set `INFOBIP_API_KEY` and `WHATSAPP_SERVICE_API_KEY` in the local process environment before running `npm run dev`. Do not put secret values in source or tracked environment examples. `npm test` uses dummy test credentials and makes no live provider calls.
 
 ## Deploy to Cloud Run
 
+Create both secrets in Secret Manager, then deploy with:
+
 ```bash
-# from this directory; first deploy creates the service
 gcloud run deploy housika-whatsapp \
   --source . \
   --region europe-west1 \
   --allow-unauthenticated \
-  --set-secrets INFOBIP_API_KEY=infobip-api-key:latest
+  --set-secrets INFOBIP_API_KEY=infobip-api-key:latest,WHATSAPP_SERVICE_API_KEY=whatsapp-service-api-key:latest
 ```
 
-Notes:
+The Infobip key must remain only in Cloud Run. Generate a separate random service token of at least 32 characters and configure the same value as `WHATSAPP_SERVICE_API_KEY` in Cloud Run and the Admin Worker. Do not reuse the old source-embedded service token; revoke it. Grant the Cloud Run service account access to both Secret Manager secrets.
 
-- Create the secret first: `echo -n "<key>" | gcloud secrets create infobip-api-key --data-file=-`.
-- `--allow-unauthenticated` is correct here: authentication is the hardcoded Bearer token in `src/config.ts`, because Cloudflare Workers can't mint GCP identity tokens.
-- Verify after deploy: `curl https://<url>/health` → `{"ok":true}`, then `GET /v1/diagnostics` (with the `Origin` header) to confirm `configured: true` before pointing the workers at it:
-  ```bash
-  curl -H "Origin: https://housika.co.ke" https://<url>/v1/diagnostics
-  ```
-- If the Infobip key keeps an **IP allowlist**, Cloud Run's default egress IPs rotate. Either remove the allowlist in the Infobip portal, or attach a Serverless VPC connector with Cloud NAT for a static IP and allowlist that.
+## Integrating the workers
 
-## Integrating the workers (later)
-
-`clients/worker-client.ts` is a zero-dependency `fetch` client to copy into each repo (full mapping notes are in its header comment). Each worker then needs one new var:
-
-```bash
-WHATSAPP_SERVICE_URL=https://housika-whatsapp-....run.app
-```
-
-(The client also sends a Bearer token and the housika.co.ke `Origin`; the token is currently ignored by the service but keep passing it so re-enabling auth later needs no worker changes.)
-
-and its local senders swap to the matching `*ViaService` call. Keep the `INFOBIP_*` vars in the workers for now — the webhooks/inbox still use them.
-
-## Re-enabling Bearer auth (optional)
-
-1. Add `serviceAuth` back to the `/v1` routes in `src/app.ts` alongside `domainGuard`.
-2. Give both workers the token from `SERVICE_API_KEYS` in `src/config.ts` as `WHATSAPP_SERVICE_KEY` (the [worker client](clients/worker-client.ts) already sends it).
-3. To rotate later: add the new key next to the old one, redeploy, move the workers over, then remove the old key and redeploy.
+All three workers use `WHATSAPP_SERVICE_URL` for sending; only the Admin Worker calls the protected media proxy. Set the same fresh, high-entropy `WHATSAPP_SERVICE_API_KEY` value as a Cloud Run secret and in Admin with `wrangler secret put WHATSAPP_SERVICE_API_KEY`. Enter it only at the local prompts; never paste it into chat or commit it. The App and Scheduler do not need an Infobip key or the media-proxy token.

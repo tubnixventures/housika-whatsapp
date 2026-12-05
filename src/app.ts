@@ -1,16 +1,15 @@
-// Hono app: send-only WhatsApp gateway for housika-app and housika-admin.
+// Hono app: WhatsApp gateway for housika-app and housika-admin.
 //
-// Public:  GET /health, GET /
-// Guarded: GET /v1/diagnostics, POST /v1/whatsapp/* (housika.co.ke origin
-// only; Bearer auth in src/auth.ts is dormant — add `serviceAuth` back to
-// the routes below to re-enable it)
+// Public: GET /health, GET /. Send routes require the Housika origin;
+// the media proxy additionally requires the Admin-to-service token.
 
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { ZodError } from "zod";
+import { serviceAuth } from "./auth.js";
 import { domainGuard } from "./domain.js";
-import { getInfobipDiagnostics } from "./infobip-config.js";
-import type { SendErrorCode, SendFailure, SendResult } from "./infobip-client.js";
+import { getInfobipConfiguration, getInfobipDiagnostics } from "./infobip-config.js";
+import { getInfobipMedia, type SendErrorCode, type SendFailure, type SendResult } from "./infobip-client.js";
 import { sendTemplate, sendText } from "./infobip-send.js";
 import { maskRecipient } from "./phone.js";
 import {
@@ -18,6 +17,7 @@ import {
   bookingRequestSchema,
   formatZodError,
   listingSuccessSchema,
+  mediaRequestSchema,
   otpRequestSchema,
   templateRequestSchema,
   textRequestSchema,
@@ -156,6 +156,7 @@ export function createApp(): Hono {
       ok: true,
       service: "housika-whatsapp",
       sends: SEND_ROUTES.map((route) => route.path),
+      mediaProxy: "/v1/whatsapp/media",
     })
   );
 
@@ -164,6 +165,52 @@ export function createApp(): Hono {
   app.get("/v1/diagnostics", domainGuard, (c) => {
     const diagnostics = getInfobipDiagnostics();
     return c.json({ success: true, diagnostics }, diagnostics.configured ? 200 : 503);
+  });
+
+  app.post("/v1/whatsapp/media", domainGuard, serviceAuth, async (c) => {
+    const body: unknown = await c.req.json().catch(() => undefined);
+    const parsed = mediaRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json(
+        { success: false, error: body === undefined ? "Request body must be JSON" : formatZodError(parsed.error) },
+        400
+      );
+    }
+
+    const config = getInfobipConfiguration();
+    if (!config.ok) {
+      return c.json({ success: false, error: config.error, code: "INFOBIP_CONFIG" }, 503);
+    }
+
+    let mediaUrl: URL;
+    try {
+      mediaUrl = new URL(parsed.data.url);
+    } catch {
+      return c.json({ success: false, error: "Media URL is invalid" }, 400);
+    }
+    if (
+      mediaUrl.protocol !== "https:" ||
+      mediaUrl.origin !== config.base ||
+      mediaUrl.username ||
+      mediaUrl.password ||
+      mediaUrl.hash ||
+      !mediaUrl.pathname.startsWith("/whatsapp/")
+    ) {
+      return c.json({ success: false, error: "Media URL is not valid for the configured provider" }, 400);
+    }
+
+    const media = await getInfobipMedia(config, mediaUrl);
+    if (!media.ok) {
+      return c.json({ success: false, error: media.error, code: "MEDIA_DOWNLOAD_FAILED" }, media.httpStatus);
+    }
+    const mediaBody = new Uint8Array(media.bytes);
+    return new Response(mediaBody.buffer, {
+      headers: {
+        "Content-Type": media.contentType,
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
   });
 
   for (const route of SEND_ROUTES) {
