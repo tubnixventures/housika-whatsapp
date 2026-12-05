@@ -4,7 +4,7 @@ WhatsApp gateway on Cloud Run, consumed by `housika-app`, `housika-admin`, and `
 
 ## Why this exists
 
-The Cloudflare Workers call Infobip directly today, and those calls fail in production with `401 Invalid login details` even though the same key works locally. The known causes are all Cloudflare-egress shaped: a stale `INFOBIP_BASE_URL` secret overriding wrangler vars, or — more likely — an IP allowlist on the Infobip API key that blocks Cloudflare's rotating egress IPs. Moving sends to Cloud Run gives the traffic a stable GCP egress path (and the option of a static IP via VPC connector + Cloud NAT if the allowlist must stay).
+Cloudflare Worker egress previously caused Infobip authentication failures in production. Outbound messages now go through this Cloud Run service, keeping the Infobip provider credential in one place. Admin attachment downloads also use the authenticated media proxy, so the Admin, App, and Scheduler Workers do not need Infobip API credentials.
 
 This service centralizes provider credentials for outbound messages and authenticated inbound media downloads. Workers send messages through this API; Admin attachment downloads are proxied here so provider credentials never need to be held by the workers.
 
