@@ -76,12 +76,23 @@ export const listingSuccessSchema = z
   })
   .strict();
 
+export const createTenantSchema = z
+  .object({
+    to: toField,
+    tenantName: nameField("tenantName"),
+    landlordName: nameField("landlordName"),
+    propertyName: nameField("propertyName"),
+    unitNumber: refField("unitNumber"),
+  })
+  .strict();
+
 export type TemplateRequest = z.infer<typeof templateRequestSchema>;
 export type TextRequest = z.infer<typeof textRequestSchema>;
 export type OtpRequest = z.infer<typeof otpRequestSchema>;
 export type BookingRequest = z.infer<typeof bookingRequestSchema>;
 export type BookingApproved = z.infer<typeof bookingApprovedSchema>;
 export type ListingSuccess = z.infer<typeof listingSuccessSchema>;
+export type CreateTenant = z.infer<typeof createTenantSchema>;
 
 /** Flattens Zod issues into one readable line for API error responses. */
 export function formatZodError(error: z.ZodError): string {

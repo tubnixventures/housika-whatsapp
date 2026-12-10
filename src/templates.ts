@@ -11,6 +11,7 @@ export const TEMPLATE_NAMES = {
   bookingRequest: "housikbooking",
   bookingApproved: "housikabookingapproved",
   listingSuccess: "housikalistingsuccessfull",
+  createTenant: "createtenant",
 } as const;
 
 /** OTP via `otptemplate` (Authentication category, copy-code button). */
@@ -85,5 +86,21 @@ export async function sendListingSuccess(input: {
     to: input.to,
     templateName: TEMPLATE_NAMES.listingSuccess,
     placeholders: [input.landlordName, input.propertyName, input.location, input.unitsCount],
+  });
+}
+
+/** Tenant account-created notice: placeholders are tenant, landlord, property, unit. */
+export async function sendCreateTenant(input: {
+  to: string;
+  tenantName: string;
+  landlordName: string;
+  propertyName: string;
+  unitNumber: string;
+}): Promise<SendResult> {
+  return sendTemplate({
+    to: input.to,
+    templateName: TEMPLATE_NAMES.createTenant,
+    placeholders: [input.tenantName, input.landlordName, input.propertyName, input.unitNumber],
+    callbackData: `housika:create-tenant:${input.tenantName}`,
   });
 }

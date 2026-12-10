@@ -170,3 +170,9 @@ export const sendListingSuccessViaService = (
   input: { to: string; landlordName: string; propertyName: string; location: string; unitsCount: string }
 ): Promise<WhatsAppServiceResult> => post(config, "/v1/whatsapp/listing-success", { ...input });
 
+/** Tenant account-created notice (createtenant: tenant, landlord, property, unit). */
+export const sendTenantCreatedViaService = (
+  config: WhatsAppServiceConfig,
+  input: { to: string; tenantName: string; landlordName: string; propertyName: string; unitNumber: string }
+): Promise<WhatsAppServiceResult> => post(config, "/v1/whatsapp/tenant-created", { ...input });
+

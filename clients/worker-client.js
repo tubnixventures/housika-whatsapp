@@ -80,3 +80,5 @@ export const sendBookingRequestViaService = (config, input) => post(config, "/v1
 export const sendBookingApprovedViaService = (config, input) => post(config, "/v1/whatsapp/booking-approved", { ...input });
 /** Landlord listing-activated notice. */
 export const sendListingSuccessViaService = (config, input) => post(config, "/v1/whatsapp/listing-success", { ...input });
+/** Tenant account-created notice (createtenant: tenant, landlord, property, unit). */
+export const sendTenantCreatedViaService = (config, input) => post(config, "/v1/whatsapp/tenant-created", { ...input });

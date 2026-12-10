@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   bookingApprovedSchema,
   bookingRequestSchema,
+  createTenantSchema,
   formatZodError,
   listingSuccessSchema,
   otpRequestSchema,
@@ -96,6 +97,21 @@ describe("named template schemas", () => {
         unitsCount: "3",
       }).success,
       true
+    );
+    assert.equal(
+      createTenantSchema.safeParse({
+        to: "x",
+        tenantName: "Jane",
+        landlordName: "Ann",
+        propertyName: "Sunset",
+        unitNumber: "B2",
+      }).success,
+      true
+    );
+    assert.equal(
+      createTenantSchema.safeParse({ to: "x", tenantName: "", landlordName: "A", propertyName: "P", unitNumber: "U" })
+        .success,
+      false
     );
   });
 

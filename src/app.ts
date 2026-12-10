@@ -16,13 +16,14 @@ import { maskRecipient } from "./phone.js";
 import {
   bookingApprovedSchema,
   bookingRequestSchema,
+  createTenantSchema,
   formatZodError,
   listingSuccessSchema,
   otpRequestSchema,
   templateRequestSchema,
   textRequestSchema,
 } from "./schemas.js";
-import { sendBookingApproved, sendBookingRequest, sendListingSuccess, sendOtp } from "./templates.js";
+import { sendBookingApproved, sendBookingRequest, sendCreateTenant, sendListingSuccess, sendOtp } from "./templates.js";
 
 type SendHandler = (body: unknown) => Promise<SendResult>;
 
@@ -79,6 +80,15 @@ const SEND_ROUTES: { path: string; event: string; handler: SendHandler }[] = [
       const parsed = listingSuccessSchema.safeParse(body);
       if (!parsed.success) return zodFailure(parsed.error);
       return sendListingSuccess(parsed.data);
+    },
+  },
+  {
+    path: "/v1/whatsapp/tenant-created",
+    event: "tenant-created",
+    handler: async (body) => {
+      const parsed = createTenantSchema.safeParse(body);
+      if (!parsed.success) return zodFailure(parsed.error);
+      return sendCreateTenant(parsed.data);
     },
   },
 ];
