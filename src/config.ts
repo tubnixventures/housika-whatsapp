@@ -1,7 +1,5 @@
-// Hardcoded service configuration.
-//
-// Everything except the Infobip API key is baked in here so the Cloud Run
-// service needs exactly one environment variable: INFOBIP_API_KEY.
+// Non-secret service configuration is kept here. Provider and worker-service
+// credentials are supplied through Cloud Run secrets.
 // Values below mirror housika-admin/wrangler.jsonc. To change any of them,
 // edit this file and redeploy.
 
@@ -40,33 +38,7 @@ export function setPublicTestingMode(value: boolean): void {
   publicTestingMode = value;
 }
 
-/**
- * DORMANT: Bearer auth is currently unwired (domain-only mode). These tokens
- * are kept so auth can be re-enabled later by adding `serviceAuth` back to
- * the routes in src/app.ts.
- */
-const SERVICE_API_KEYS: string[] = [
-  "c282d4154a3d261fab2658f9584e8a53e12c34c236dd7e09ac9153052721ba8c",
-];
-
-export function getServiceApiKeys(): string[] {
-  if (SERVICE_API_KEYS.length === 0) {
-    throw new Error("SERVICE_API_KEYS in src/config.ts is empty.");
-  }
-  if (SERVICE_API_KEYS.some((key) => key.length < 16)) {
-    throw new Error("Every SERVICE_API_KEYS entry in src/config.ts must be at least 16 characters long.");
-  }
-  if (new Set(SERVICE_API_KEYS).size !== SERVICE_API_KEYS.length) {
-    throw new Error("SERVICE_API_KEYS in src/config.ts contains duplicate entries.");
-  }
-  return [...SERVICE_API_KEYS];
-}
-
-/**
- * The ONLY environment variable this service needs.
- * Set it in Cloud Run (as a secret); empty string when unset so that
- * /v1/diagnostics can report it as JSON instead of crashing the process.
- */
+/** Infobip provider credential, configured as a Cloud Run secret. */
 export function getInfobipApiKey(): string {
   return cleanEnvValue(process.env.INFOBIP_API_KEY);
 }

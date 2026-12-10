@@ -39,6 +39,12 @@ export const textRequestSchema = z
   })
   .strict();
 
+export const mediaRequestSchema = z
+  .object({
+    url: z.string().trim().min(1).max(2048),
+  })
+  .strict();
+
 export const otpRequestSchema = z
   .object({
     to: toField,

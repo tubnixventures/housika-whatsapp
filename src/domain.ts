@@ -3,9 +3,7 @@
 // on every call (see clients/worker-client.ts).
 //
 // Honest caveat: server-to-server, `Origin` is self-asserted and spoofable,
-// so a determined caller can fake it. This guard rejects casual off-domain
-// traffic; re-enable the dormant Bearer auth in src/auth.ts for strong
-// authentication.
+// so this rejects off-domain traffic but is not strong authentication.
 
 import type { Context, Next } from "hono";
 import { ALLOWED_CALLER_DOMAINS, isPublicTestingMode } from "./config.js";
